@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Кредитний калькулятор</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        body { font-family: sans-serif; background-color: #f3f4f6; }
+        input[type=range] { -webkit-appearance: none; width: 100%; background: transparent; }
+        input[type=range]::-webkit-slider-runnable-track { width: 100%; height: 8px; cursor: pointer; background: #e5e7eb; border-radius: 4px; }
+        input[type=range]::-webkit-slider-thumb { height: 20px; width: 20px; border-radius: 50%; background: #ef4444; cursor: pointer; -webkit-appearance: none; margin-top: -6px; border: 2px solid white; }
+    </style>
+</head>
+<body class="p-4 flex items-center justify-center min-h-screen">
+    <div class="max-w-4xl w-full bg-white p-6 md:p-10 rounded-3xl shadow-xl border-t-8 border-red-500">
+        <h1 class="text-3xl font-extrabold text-center mb-10 text-slate-800">🏠 Кредитний калькулятор</h1>
+        
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-10">
+            <div class="space-y-8">
+                <div>
+                    <label class="block text-sm font-bold text-slate-600 mb-2">Сума кредиту: <span id="label1" class="text-red-600">1 000 000</span> Kč</label>
+                    <input type="range" id="v1" min="10000" max="10000000" step="50000" value="1000000" class="w-full">
+                </div>
+                <div>
+                    <label class="block text-sm font-bold text-slate-600 mb-2">Річна ставка: <span id="label2" class="text-red-600">5.5</span> %</label>
+                    <input type="range" id="v2" min="0.1" max="20" step="0.1" value="5.5" class="w-full">
+                </div>
+                <div>
+                    <label class="block text-sm font-bold text-slate-600 mb-2">Термін: <span id="label3" class="text-red-600">20</span> років</label>
+                    <input type="range" id="v3" min="1" max="30" step="1" value="20" class="w-full">
+                </div>
+            </div>
+
+            <div class="bg-red-50 rounded-2xl p-6 flex flex-col justify-center border border-red-100">
+                <p class="text-red-500 font-bold uppercase text-xs tracking-widest mb-1">Щомісячний платіж</p>
+                <h2 id="monthlyDisplay" class="text-4xl font-black text-red-900 mb-6">0 Kč</h2>
+                <div class="space-y-3 pt-6 border-t border-red-200">
+                    <div class="flex justify-between text-sm text-slate-600">
+                        <span>Всього повернете:</span>
+                        <span id="totalPaidDisplay" class="font-bold text-slate-800">0 Kč</span>
+                    </div>
+                    <div class="flex justify-between text-sm text-red-600">
+                        <span>Переплата (відсотки):</span>
+                        <span id="overpaymentDisplay" class="font-bold">0 Kč</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="mt-10 h-64">
+            <canvas id="creditChart"></canvas>
+        </div>
+    </div>
+
+    <script>
+        let myChart;
+        const inputs = ['v1', 'v2', 'v3'];
+        
+        function update() {
+            const amount = +document.getElementById('v1').value;
+            const annualRate = +document.getElementById('v2').value;
+            const years = +document.getElementById('v3').value;
+            
+            document.getElementById('label1').innerText = amount.toLocaleString();
+            document.getElementById('label2').innerText = annualRate;
+            document.getElementById('label3').innerText = years;
+
+            const monthlyRate = (annualRate / 100) / 12;
+            const totalMonths = years * 12;
+            
+            // Формула ануїтетного платежу
+            const monthlyPayment = amount * (monthlyRate * Math.pow(1 + monthlyRate, totalMonths)) / (Math.pow(1 + monthlyRate, totalMonths) - 1);
+            
+            const totalPaid = monthlyPayment * totalMonths;
+            const overpayment = totalPaid - amount;
+
+            document.getElementById('monthlyDisplay').innerText = Math.round(monthlyPayment).toLocaleString() + ' Kč';
+            document.getElementById('totalPaidDisplay').innerText = Math.round(totalPaid).toLocaleString() + ' Kč';
+            document.getElementById('overpaymentDisplay').innerText = Math.round(overpayment).toLocaleString() + ' Kč';
+
+            // Дані для графіка (залишок боргу по роках)
+            let balance = amount;
+            let chartData = [amount];
+            let labels = ['0'];
+            
+            for (let i = 1; i <= years; i++) {
+                for (let m = 1; m <= 12; m++) {
+                    let interest = balance * monthlyRate;
+                    let principal = monthlyPayment - interest;
+                    balance -= principal;
+                }
+                chartData.push(Math.round(Math.max(0, balance)));
+                labels.push(i);
+            }
+
+            drawChart(labels, chartData);
+        }
+
+        function drawChart(labels, data) {
+            const ctx = document.getElementById('creditChart').getContext('2d');
+            if (myChart) myChart.destroy();
+            myChart = new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels: labels,
+                    datasets: [{
+                        label: 'Залишок боргу',
+                        data: data,
+                        borderColor: '#ef4444',
+                        backgroundColor: 'rgba(239, 68, 68, 0.1)',
+                        fill: true,
+                        tension: 0.3,
+                        pointRadius: 2
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: { legend: { display: false } },
+                    scales: { 
+                        y: { beginAtZero: true, ticks: { callback: v => v.toLocaleString() } },
+                        x: { title: { display: true, text: 'Роки' } }
+                    }
+                }
+            });
+        }
+
+        inputs.forEach(id => document.getElementById(id).addEventListener('input', update));
+        update();
+    </script>
+</body>
+</html>
